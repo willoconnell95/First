@@ -1,0 +1,184 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>VC Deal Flow</title>
+  <link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+  <div id="app">
+    <nav class="sidebar">
+      <div class="sidebar-header">
+        <h1>Deal Flow</h1>
+        <span class="subtitle">Pipeline Manager</span>
+      </div>
+      <ul class="nav-links">
+        <li><a href="#" data-view="pipeline" class="active">Pipeline Board</a></li>
+        <li><a href="#" data-view="deals">All Deals</a></li>
+        <li><a href="#" data-view="add-deal">+ New Deal</a></li>
+        <li><a href="#" data-view="reports">Reports</a></li>
+        <li><a href="#" data-view="team">Team</a></li>
+      </ul>
+      <div class="sidebar-footer">
+        <button id="export-csv-btn" class="btn btn-sm">Export CSV</button>
+        <button id="export-json-btn" class="btn btn-sm">Export JSON</button>
+      </div>
+    </nav>
+
+    <main class="content">
+      <!-- Pipeline Board View -->
+      <div id="view-pipeline" class="view active">
+        <div class="view-header">
+          <h2>Pipeline Board</h2>
+          <div class="header-actions">
+            <button class="btn btn-primary" onclick="showView('add-deal')">+ New Deal</button>
+          </div>
+        </div>
+        <div id="pipeline-board" class="pipeline-board"></div>
+      </div>
+
+      <!-- All Deals View -->
+      <div id="view-deals" class="view">
+        <div class="view-header">
+          <h2>All Deals</h2>
+          <div class="header-actions">
+            <button class="btn btn-primary" onclick="showView('add-deal')">+ New Deal</button>
+          </div>
+        </div>
+        <div class="filters-bar">
+          <input type="text" id="search-input" placeholder="Search deals..." class="input">
+          <select id="filter-stage" class="input">
+            <option value="">All Stages</option>
+          </select>
+          <select id="filter-sector" class="input">
+            <option value="">All Sectors</option>
+          </select>
+          <select id="filter-owner" class="input">
+            <option value="">All Owners</option>
+          </select>
+        </div>
+        <div id="deals-table-container"></div>
+        <div id="deals-pagination" class="pagination"></div>
+      </div>
+
+      <!-- Add/Edit Deal View -->
+      <div id="view-add-deal" class="view">
+        <div class="view-header">
+          <h2 id="deal-form-title">New Deal</h2>
+        </div>
+        <form id="deal-form" class="form-grid">
+          <input type="hidden" id="deal-id">
+          <div class="form-group">
+            <label for="deal-company">Company Name *</label>
+            <input type="text" id="deal-company" class="input" required>
+          </div>
+          <div class="form-group">
+            <label for="deal-oneliner">One-Liner</label>
+            <input type="text" id="deal-oneliner" class="input" placeholder="Brief description">
+          </div>
+          <div class="form-group">
+            <label for="deal-sector">Sector</label>
+            <input type="text" id="deal-sector" class="input" placeholder="e.g. Fintech, SaaS, Healthcare">
+          </div>
+          <div class="form-group">
+            <label for="deal-stage">Stage</label>
+            <select id="deal-stage" class="input">
+              <option value="sourced">Sourced</option>
+              <option value="screening">Screening</option>
+              <option value="partner_meeting">Partner Meeting</option>
+              <option value="due_diligence">Due Diligence</option>
+              <option value="ic_vote">IC Vote</option>
+              <option value="term_sheet">Term Sheet</option>
+              <option value="closed">Closed</option>
+              <option value="passed">Passed</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label for="deal-source">Source</label>
+            <input type="text" id="deal-source" class="input" placeholder="How did you find this deal?">
+          </div>
+          <div class="form-group">
+            <label for="deal-website">Website</label>
+            <input type="url" id="deal-website" class="input" placeholder="https://...">
+          </div>
+          <div class="form-group">
+            <label for="deal-raise">Raise Amount ($)</label>
+            <input type="number" id="deal-raise" class="input" placeholder="e.g. 5000000">
+          </div>
+          <div class="form-group">
+            <label for="deal-valuation">Valuation ($)</label>
+            <input type="number" id="deal-valuation" class="input" placeholder="e.g. 20000000">
+          </div>
+          <div class="form-group">
+            <label for="deal-owner">Owner</label>
+            <select id="deal-owner" class="input">
+              <option value="">Unassigned</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label for="deal-tags">Tags (comma-separated)</label>
+            <input type="text" id="deal-tags" class="input" placeholder="ai, b2b, marketplace">
+          </div>
+          <div class="form-actions">
+            <button type="submit" class="btn btn-primary">Save Deal</button>
+            <button type="button" class="btn" onclick="resetDealForm()">Cancel</button>
+          </div>
+        </form>
+      </div>
+
+      <!-- Deal Detail View -->
+      <div id="view-deal-detail" class="view">
+        <div class="view-header">
+          <button class="btn btn-back" onclick="history.back(); showView('deals');">&larr; Back</button>
+          <h2 id="detail-company-name"></h2>
+          <div class="header-actions">
+            <button id="edit-deal-btn" class="btn">Edit</button>
+            <button id="delete-deal-btn" class="btn btn-danger">Delete</button>
+          </div>
+        </div>
+        <div id="deal-detail-content" class="deal-detail-layout"></div>
+      </div>
+
+      <!-- Reports View -->
+      <div id="view-reports" class="view">
+        <div class="view-header">
+          <h2>Reports & Analytics</h2>
+        </div>
+        <div id="reports-content" class="reports-grid"></div>
+      </div>
+
+      <!-- Team View -->
+      <div id="view-team" class="view">
+        <div class="view-header">
+          <h2>Team Members</h2>
+        </div>
+        <form id="user-form" class="form-inline">
+          <input type="text" id="user-name" class="input" placeholder="Name" required>
+          <input type="email" id="user-email" class="input" placeholder="Email" required>
+          <select id="user-role" class="input">
+            <option value="partner">Partner</option>
+            <option value="principal">Principal</option>
+            <option value="associate">Associate</option>
+            <option value="analyst">Analyst</option>
+          </select>
+          <button type="submit" class="btn btn-primary">Add Member</button>
+        </form>
+        <div id="team-list"></div>
+      </div>
+    </main>
+  </div>
+
+  <div id="modal-overlay" class="modal-overlay hidden">
+    <div id="modal" class="modal">
+      <div class="modal-header">
+        <h3 id="modal-title"></h3>
+        <button class="modal-close" onclick="closeModal()">&times;</button>
+      </div>
+      <div id="modal-body" class="modal-body"></div>
+    </div>
+  </div>
+
+  <script src="/app.js"></script>
+</body>
+</html>
