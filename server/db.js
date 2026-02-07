@@ -1,99 +1,213 @@
-const Database = require('better-sqlite3');
+const initSqlJs = require('sql.js');
 const path = require('path');
+const fs = require('fs');
 
 const DB_PATH = path.join(__dirname, '..', 'data', 'dealflow.db');
-
-// Ensure data directory exists
-const fs = require('fs');
 fs.mkdirSync(path.dirname(DB_PATH), { recursive: true });
 
-const db = new Database(DB_PATH);
+let sqlDb = null;
+let inTransaction = false;
 
-// Enable WAL mode for better concurrent read performance
-db.pragma('journal_mode = WAL');
-db.pragma('foreign_keys = ON');
+// Persist database to disk
+function save() {
+  if (inTransaction) return;
+  const data = sqlDb.export();
+  fs.writeFileSync(DB_PATH, Buffer.from(data));
+}
 
-// --- Schema ---
-db.exec(`
-  CREATE TABLE IF NOT EXISTS users (
-    id TEXT PRIMARY KEY,
-    name TEXT NOT NULL,
-    email TEXT UNIQUE NOT NULL,
-    role TEXT NOT NULL DEFAULT 'partner',
-    created_at TEXT NOT NULL DEFAULT (datetime('now'))
-  );
+// Convert better-sqlite3 style params to sql.js format
+// better-sqlite3: stmt.get(val) or stmt.get({key: val}) with @key in SQL
+// sql.js: stmt.bind([val]) or stmt.bind({"@key": val})
+function normalizeParams(args) {
+  if (args.length === 0) return null;
+  if (args.length === 1 && typeof args[0] === 'object' && args[0] !== null && !Array.isArray(args[0])) {
+    // Named params - prefix keys with @ for sql.js
+    const obj = {};
+    for (const [key, value] of Object.entries(args[0])) {
+      const prefixed = (key.startsWith('@') || key.startsWith('$') || key.startsWith(':')) ? key : '@' + key;
+      obj[prefixed] = value === undefined ? null : value;
+    }
+    return obj;
+  }
+  // Positional params
+  return args.map(v => (v === undefined ? null : v));
+}
 
-  CREATE TABLE IF NOT EXISTS deals (
-    id TEXT PRIMARY KEY,
-    company_name TEXT NOT NULL,
-    one_liner TEXT,
-    sector TEXT,
-    stage TEXT NOT NULL DEFAULT 'sourced',
-    source TEXT,
-    website TEXT,
-    raise_amount REAL,
-    valuation REAL,
-    owner_id TEXT,
-    status TEXT NOT NULL DEFAULT 'active',
-    created_at TEXT NOT NULL DEFAULT (datetime('now')),
-    updated_at TEXT NOT NULL DEFAULT (datetime('now')),
-    FOREIGN KEY (owner_id) REFERENCES users(id)
-  );
+// Compatibility wrapper: exposes the same API as better-sqlite3
+// so that all route files work without changes
+const db = {
+  exec(sql) {
+    sqlDb.exec(sql);
+    save();
+  },
 
-  CREATE TABLE IF NOT EXISTS founders (
-    id TEXT PRIMARY KEY,
-    deal_id TEXT NOT NULL,
-    name TEXT NOT NULL,
-    email TEXT,
-    phone TEXT,
-    linkedin TEXT,
-    title TEXT,
-    bio TEXT,
-    created_at TEXT NOT NULL DEFAULT (datetime('now')),
-    FOREIGN KEY (deal_id) REFERENCES deals(id) ON DELETE CASCADE
-  );
+  pragma() {
+    // sql.js runs in-memory with manual persistence; pragma calls are
+    // handled during init. This is a no-op for API compatibility.
+  },
 
-  CREATE TABLE IF NOT EXISTS notes (
-    id TEXT PRIMARY KEY,
-    deal_id TEXT NOT NULL,
-    author_id TEXT,
-    content TEXT NOT NULL,
-    created_at TEXT NOT NULL DEFAULT (datetime('now')),
-    FOREIGN KEY (deal_id) REFERENCES deals(id) ON DELETE CASCADE,
-    FOREIGN KEY (author_id) REFERENCES users(id)
-  );
+  prepare(sql) {
+    return {
+      run(...args) {
+        const params = normalizeParams(args);
+        if (params) {
+          sqlDb.run(sql, params);
+        } else {
+          sqlDb.run(sql);
+        }
+        const changes = sqlDb.getRowsModified();
+        save();
+        return { changes };
+      },
 
-  CREATE TABLE IF NOT EXISTS pitch_decks (
-    id TEXT PRIMARY KEY,
-    deal_id TEXT NOT NULL,
-    filename TEXT NOT NULL,
-    original_name TEXT NOT NULL,
-    mime_type TEXT,
-    size INTEGER,
-    uploaded_at TEXT NOT NULL DEFAULT (datetime('now')),
-    FOREIGN KEY (deal_id) REFERENCES deals(id) ON DELETE CASCADE
-  );
+      get(...args) {
+        const params = normalizeParams(args);
+        const stmt = sqlDb.prepare(sql);
+        try {
+          if (params) stmt.bind(params);
+          if (stmt.step()) {
+            return stmt.getAsObject();
+          }
+          return undefined;
+        } finally {
+          stmt.free();
+        }
+      },
 
-  CREATE TABLE IF NOT EXISTS tags (
-    id TEXT PRIMARY KEY,
-    name TEXT UNIQUE NOT NULL
-  );
+      all(...args) {
+        const params = normalizeParams(args);
+        const stmt = sqlDb.prepare(sql);
+        const results = [];
+        try {
+          if (params) stmt.bind(params);
+          while (stmt.step()) {
+            results.push(stmt.getAsObject());
+          }
+        } finally {
+          stmt.free();
+        }
+        return results;
+      }
+    };
+  },
 
-  CREATE TABLE IF NOT EXISTS deal_tags (
-    deal_id TEXT NOT NULL,
-    tag_id TEXT NOT NULL,
-    PRIMARY KEY (deal_id, tag_id),
-    FOREIGN KEY (deal_id) REFERENCES deals(id) ON DELETE CASCADE,
-    FOREIGN KEY (tag_id) REFERENCES tags(id) ON DELETE CASCADE
-  );
+  transaction(fn) {
+    return (...args) => {
+      inTransaction = true;
+      sqlDb.run('BEGIN TRANSACTION');
+      try {
+        const result = fn(...args);
+        sqlDb.run('COMMIT');
+        inTransaction = false;
+        save();
+        return result;
+      } catch (e) {
+        sqlDb.run('ROLLBACK');
+        inTransaction = false;
+        throw e;
+      }
+    };
+  }
+};
 
-  CREATE INDEX IF NOT EXISTS idx_deals_stage ON deals(stage);
-  CREATE INDEX IF NOT EXISTS idx_deals_sector ON deals(sector);
-  CREATE INDEX IF NOT EXISTS idx_deals_owner ON deals(owner_id);
-  CREATE INDEX IF NOT EXISTS idx_deals_status ON deals(status);
-  CREATE INDEX IF NOT EXISTS idx_founders_deal ON founders(deal_id);
-  CREATE INDEX IF NOT EXISTS idx_notes_deal ON notes(deal_id);
-  CREATE INDEX IF NOT EXISTS idx_pitch_decks_deal ON pitch_decks(deal_id);
-`);
+// Async initialization - must be called before using the db
+async function init() {
+  const SQL = await initSqlJs();
 
+  if (fs.existsSync(DB_PATH)) {
+    const buffer = fs.readFileSync(DB_PATH);
+    sqlDb = new SQL.Database(buffer);
+  } else {
+    sqlDb = new SQL.Database();
+  }
+
+  sqlDb.run('PRAGMA foreign_keys = ON');
+
+  // --- Schema ---
+  sqlDb.exec(`
+    CREATE TABLE IF NOT EXISTS users (
+      id TEXT PRIMARY KEY,
+      name TEXT NOT NULL,
+      email TEXT UNIQUE NOT NULL,
+      role TEXT NOT NULL DEFAULT 'partner',
+      created_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+
+    CREATE TABLE IF NOT EXISTS deals (
+      id TEXT PRIMARY KEY,
+      company_name TEXT NOT NULL,
+      one_liner TEXT,
+      sector TEXT,
+      stage TEXT NOT NULL DEFAULT 'sourced',
+      source TEXT,
+      website TEXT,
+      raise_amount REAL,
+      valuation REAL,
+      owner_id TEXT,
+      status TEXT NOT NULL DEFAULT 'active',
+      created_at TEXT NOT NULL DEFAULT (datetime('now')),
+      updated_at TEXT NOT NULL DEFAULT (datetime('now')),
+      FOREIGN KEY (owner_id) REFERENCES users(id)
+    );
+
+    CREATE TABLE IF NOT EXISTS founders (
+      id TEXT PRIMARY KEY,
+      deal_id TEXT NOT NULL,
+      name TEXT NOT NULL,
+      email TEXT,
+      phone TEXT,
+      linkedin TEXT,
+      title TEXT,
+      bio TEXT,
+      created_at TEXT NOT NULL DEFAULT (datetime('now')),
+      FOREIGN KEY (deal_id) REFERENCES deals(id) ON DELETE CASCADE
+    );
+
+    CREATE TABLE IF NOT EXISTS notes (
+      id TEXT PRIMARY KEY,
+      deal_id TEXT NOT NULL,
+      author_id TEXT,
+      content TEXT NOT NULL,
+      created_at TEXT NOT NULL DEFAULT (datetime('now')),
+      FOREIGN KEY (deal_id) REFERENCES deals(id) ON DELETE CASCADE,
+      FOREIGN KEY (author_id) REFERENCES users(id)
+    );
+
+    CREATE TABLE IF NOT EXISTS pitch_decks (
+      id TEXT PRIMARY KEY,
+      deal_id TEXT NOT NULL,
+      filename TEXT NOT NULL,
+      original_name TEXT NOT NULL,
+      mime_type TEXT,
+      size INTEGER,
+      uploaded_at TEXT NOT NULL DEFAULT (datetime('now')),
+      FOREIGN KEY (deal_id) REFERENCES deals(id) ON DELETE CASCADE
+    );
+
+    CREATE TABLE IF NOT EXISTS tags (
+      id TEXT PRIMARY KEY,
+      name TEXT UNIQUE NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS deal_tags (
+      deal_id TEXT NOT NULL,
+      tag_id TEXT NOT NULL,
+      PRIMARY KEY (deal_id, tag_id),
+      FOREIGN KEY (deal_id) REFERENCES deals(id) ON DELETE CASCADE,
+      FOREIGN KEY (tag_id) REFERENCES tags(id) ON DELETE CASCADE
+    );
+
+    CREATE INDEX IF NOT EXISTS idx_deals_stage ON deals(stage);
+    CREATE INDEX IF NOT EXISTS idx_deals_sector ON deals(sector);
+    CREATE INDEX IF NOT EXISTS idx_deals_owner ON deals(owner_id);
+    CREATE INDEX IF NOT EXISTS idx_deals_status ON deals(status);
+    CREATE INDEX IF NOT EXISTS idx_founders_deal ON founders(deal_id);
+    CREATE INDEX IF NOT EXISTS idx_notes_deal ON notes(deal_id);
+    CREATE INDEX IF NOT EXISTS idx_pitch_decks_deal ON pitch_decks(deal_id);
+  `);
+
+  save();
+}
+
+db.init = init;
 module.exports = db;
