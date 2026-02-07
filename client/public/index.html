@@ -1,0 +1,155 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Tax Document Manager</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <div id="app">
+    <aside class="sidebar">
+      <div class="sidebar-header">
+        <h1>TaxDocs</h1>
+        <span class="subtitle">Australian Tax Return</span>
+      </div>
+      <nav>
+        <ul class="nav-links" id="nav-links">
+          <li><a href="#" data-view="dashboard" class="active">Dashboard</a></li>
+          <li><a href="#" data-view="all-docs">All Documents</a></li>
+          <li class="nav-divider"></li>
+          <li id="category-nav-list"></li>
+        </ul>
+      </nav>
+      <div class="sidebar-footer">
+        <a href="#" data-view="upload">Upload</a>
+        <a href="#" data-view="email-status">Email</a>
+        <a href="#" data-view="ingestion-log">Log</a>
+      </div>
+    </aside>
+
+    <main class="content">
+      <!-- Dashboard -->
+      <div id="view-dashboard" class="view active">
+        <div class="view-header">
+          <h2>Dashboard</h2>
+          <div class="header-actions">
+            <button class="btn btn-primary" onclick="showView('upload')">Upload Document</button>
+            <button class="btn" onclick="triggerEmailCheck()">Check Email</button>
+          </div>
+        </div>
+        <div class="stats-row" id="stats-row"></div>
+        <div class="detail-section">
+          <h3>Recent Documents</h3>
+          <div id="recent-docs"></div>
+        </div>
+      </div>
+
+      <!-- All Documents -->
+      <div id="view-all-docs" class="view">
+        <div class="view-header">
+          <h2>All Documents</h2>
+          <div class="header-actions">
+            <button class="btn btn-primary" onclick="showView('upload')">Upload</button>
+          </div>
+        </div>
+        <div class="filters-bar">
+          <input type="text" class="input" id="search-input" placeholder="Search documents...">
+          <select class="input" id="filter-category">
+            <option value="">All Categories</option>
+          </select>
+          <select class="input" id="filter-source">
+            <option value="">All Sources</option>
+            <option value="email">Email</option>
+            <option value="upload">Upload</option>
+          </select>
+        </div>
+        <div id="docs-table-container"></div>
+        <div id="docs-pagination" class="pagination"></div>
+      </div>
+
+      <!-- Category View -->
+      <div id="view-category" class="view">
+        <div class="view-header">
+          <button class="btn btn-back" onclick="showView('dashboard')">&larr;</button>
+          <h2 id="category-title">Category</h2>
+          <span class="text-muted" id="category-description"></span>
+        </div>
+        <div id="category-docs-container"></div>
+      </div>
+
+      <!-- Document Detail -->
+      <div id="view-doc-detail" class="view">
+        <div class="view-header">
+          <button class="btn btn-back" onclick="goBack()">&larr;</button>
+          <h2 id="doc-detail-title">Document</h2>
+          <div class="header-actions">
+            <a id="doc-download-btn" class="btn" href="#" target="_blank">Download</a>
+            <button class="btn btn-danger" id="doc-delete-btn">Delete</button>
+          </div>
+        </div>
+        <div id="doc-detail-content" class="doc-detail-layout"></div>
+      </div>
+
+      <!-- Upload -->
+      <div id="view-upload" class="view">
+        <div class="view-header">
+          <button class="btn btn-back" onclick="showView('dashboard')">&larr;</button>
+          <h2>Upload Document</h2>
+        </div>
+        <form id="upload-form" class="upload-form">
+          <div class="form-group">
+            <label>File (PDF, JPG, PNG, DOCX)</label>
+            <input type="file" id="upload-file" class="input" accept=".pdf,.jpg,.jpeg,.png,.docx,.doc,.txt,.csv" required>
+          </div>
+          <div class="form-group">
+            <label>Category (optional - auto-detected if blank)</label>
+            <select id="upload-category" class="input">
+              <option value="">Auto-detect</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label>Notes (optional)</label>
+            <textarea id="upload-notes" class="input" rows="3" placeholder="Any notes about this document..."></textarea>
+          </div>
+          <div class="form-actions">
+            <button type="submit" class="btn btn-primary">Upload & Classify</button>
+          </div>
+          <div id="upload-status" class="upload-status hidden"></div>
+        </form>
+      </div>
+
+      <!-- Email Status -->
+      <div id="view-email-status" class="view">
+        <div class="view-header">
+          <button class="btn btn-back" onclick="showView('dashboard')">&larr;</button>
+          <h2>Email Integration</h2>
+        </div>
+        <div id="email-status-content"></div>
+      </div>
+
+      <!-- Ingestion Log -->
+      <div id="view-ingestion-log" class="view">
+        <div class="view-header">
+          <button class="btn btn-back" onclick="showView('dashboard')">&larr;</button>
+          <h2>Ingestion Log</h2>
+        </div>
+        <div id="ingestion-log-content"></div>
+      </div>
+
+      <!-- Reclassify Modal -->
+      <div id="modal-overlay" class="modal-overlay hidden">
+        <div class="modal">
+          <div class="modal-header">
+            <h3 id="modal-title">Reclassify Document</h3>
+            <button class="modal-close" onclick="closeModal()">&times;</button>
+          </div>
+          <div class="modal-body" id="modal-body"></div>
+        </div>
+      </div>
+    </main>
+  </div>
+
+  <script src="/src/app.js"></script>
+</body>
+</html>

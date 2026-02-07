@@ -1,67 +1,123 @@
-# VC Deal Flow Management System
+# Tax Document Manager
 
-A full-stack deal pipeline tracker for venture capital firms. Manage deals from sourcing through close, track founders, upload pitch decks, add notes, and export reports.
-
-## Requirements
-
-- **Node.js** v18 or later
-
-That's it. No C++ compiler, no Python, no Visual Studio Build Tools. The database engine (`sql.js`) runs as pure WebAssembly, so it works on any OS and architecture including **Windows ARM64**.
-
-## Setup
-
-```bash
-# Install dependencies
-npm install
-
-# (Optional) Load sample data — 10 deals, 4 team members, 10 tags
-npm run seed
-
-# Start the server
-npm start
-```
-
-Then open **http://localhost:3000** in your browser.
+Automatically categorise tax documents by emailing them to a confidential inbox. Documents are classified into Australian individual tax return categories using text extraction and keyword-based classification.
 
 ## Features
 
-| Feature           | Description                                                       |
-|-------------------|-------------------------------------------------------------------|
-| Pipeline Board    | Kanban-style view with 8 stages (Sourced → Closed / Passed)      |
-| Deal Management   | Create, edit, delete deals with full company details              |
-| Founder Profiles  | Name, title, email, phone, LinkedIn, bio per deal                 |
-| Pitch Deck Upload | Upload PDF, PPTX, PPT, Keynote, or image files (up to 50 MB)     |
-| Notes             | Timestamped notes with author attribution                         |
-| Team & Owners     | Add team members (partner/principal/associate/analyst) and assign  |
-| Search & Filter   | Full-text search, filter by stage, sector, or owner               |
-| Export            | Download CSV or JSON; view summary reports with charts            |
+- **Email Ingestion** - Send documents to a dedicated email address; they are automatically downloaded, text-extracted, and classified
+- **Australian Tax Categories** - Income (salary, dividends, interest, distributions), Deductions (car, home office, self-education, donations), Capital Gains, Private Health Insurance, Superannuation, Medicare, and more
+- **Text Extraction** - Extracts text from PDF, DOCX, and images (OCR via Tesseract.js)
+- **Auto-Classification** - Rules-based keyword scoring classifies documents with confidence scores
+- **Manual Upload** - Upload documents directly via the web UI
+- **Reclassify** - Move documents between categories if the auto-classification was wrong
+- **File Preview** - View PDFs and images inline, download any file
+- **Ingestion Log** - Full audit trail of email processing events
+
+## Requirements
+
+- **Node.js v18+** (works on Windows, macOS, Linux including ARM64)
+- No native compilation needed (uses sql.js WebAssembly for SQLite)
+
+## Setup
+
+### 1. Install dependencies
+
+```bash
+npm install
+```
+
+### 2. Configure environment
+
+```bash
+cp .env.example .env
+```
+
+Edit `.env` with your email settings:
+
+- **Gmail**: Use `imap.gmail.com` as host. You need a [Google App Password](https://myaccount.google.com/apppasswords) (not your regular password).
+- **Outlook**: Use `imap-mail.outlook.com` as host.
+- **Other IMAP**: Enter your IMAP server details.
+
+Leave the IMAP fields blank to run without email (manual upload only).
+
+### 3. Seed the database
+
+```bash
+npm run seed
+```
+
+This creates the tax return category structure.
+
+### 4. Start the server
+
+```bash
+npm start
+```
+
+Open **http://localhost:3000** in your browser.
+
+## How It Works
+
+### Email Flow
+
+1. Send an email with attachments (PDF, JPG, PNG, DOCX) to your configured inbox
+2. The server polls the inbox every 5 minutes (configurable via `EMAIL_POLL_MINUTES`)
+3. Each attachment is:
+   - Saved to the `uploads/` directory
+   - Text is extracted (PDF parse, DOCX parse, or OCR for images)
+   - Classified into an Australian tax return category using keyword matching
+4. Documents appear in the web UI under their classified category
+
+### Manual Upload
+
+Click "Upload Document" in the web UI. You can optionally pre-select a category or let it auto-detect.
+
+### Classification
+
+The classifier scores each category by counting keyword matches in the extracted text. For example:
+- A document containing "salary", "payg", "employer" would be classified as **Income > Salary & Wages**
+- A document with "dividend", "franking credit" would be **Income > Dividends**
+- A receipt mentioning "home office", "internet expense" would be **Deductions > Home Office**
+
+If confidence is too low, the document is marked **Uncategorised** for manual review.
 
 ## Project Structure
 
 ```
-├── public/             # Frontend (vanilla HTML/CSS/JS)
-│   ├── index.html
-│   ├── styles.css
-│   └── app.js
-├── server/
-│   ├── index.js        # Express server entry point
-│   ├── db.js           # sql.js database wrapper
-│   ├── seed.js         # Sample data loader
-│   └── routes/
-│       ├── deals.js    # Deals CRUD, pipeline, stats
-│       ├── founders.js # Founder management
-│       ├── notes.js    # Notes per deal
-│       ├── users.js    # Team members
-│       ├── pitchdecks.js # File upload/download
-│       └── export.js   # CSV, JSON, report export
-├── data/               # SQLite database (auto-created, gitignored)
-└── uploads/            # Uploaded pitch decks (gitignored)
+/server
+  /db              - Database layer (sql.js WebAssembly SQLite)
+  /routes          - Express route definitions
+  /controllers     - Request handlers
+  /services        - File storage and text extraction
+  /email           - IMAP email service and processor
+  /classification  - Category definitions and classifier
+  index.js         - Server entry point with cron scheduler
+  seed.js          - Database seeder
+/client
+  /public          - HTML, CSS
+  /src             - Frontend JavaScript
+/uploads           - Stored document files (gitignored)
+/data              - SQLite database file (gitignored)
 ```
 
-## Windows ARM64 Notes
+## API Endpoints
 
-This app was specifically designed to run on Windows ARM64 without any native compilation:
+| Method | Endpoint | Description |
+|--------|----------|-------------|
+| GET | `/api/documents` | List documents (with filters: category, source, search) |
+| GET | `/api/documents/:id` | Get document details |
+| GET | `/api/documents/:id/text` | Get extracted text |
+| GET | `/api/documents/:id/download` | Download file |
+| GET | `/api/documents/stats` | Dashboard statistics |
+| POST | `/api/documents` | Upload document (multipart form) |
+| PUT | `/api/documents/:id/reclassify` | Change document category |
+| DELETE | `/api/documents/:id` | Delete document |
+| GET | `/api/categories` | List all tax categories with counts |
+| GET | `/api/categories/:slug` | Get single category |
+| GET | `/api/ingestion/status` | Email service status |
+| GET | `/api/ingestion/logs` | Ingestion event log |
+| POST | `/api/ingestion/check` | Trigger manual email check |
 
-- **sql.js** uses WebAssembly instead of native C++ bindings, so `npm install` works instantly without build tools
-- All other dependencies (Express, multer, cors, uuid) are pure JavaScript
-- Tested with Node.js for Windows ARM64
+## Windows ARM64
+
+This project uses **sql.js** (WebAssembly) instead of better-sqlite3, so it works on Windows ARM64 without needing C++ build tools. All other dependencies (pdf-parse, mammoth, tesseract.js) are also pure JavaScript/WebAssembly.
