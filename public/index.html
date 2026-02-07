@@ -18,7 +18,9 @@
         <li><a href="#" data-view="deals">All Deals</a></li>
         <li><a href="#" data-view="add-deal">+ New Deal</a></li>
         <li><a href="#" data-view="reports">Reports</a></li>
+        <li><a href="#" data-view="email">Email Inbox</a></li>
         <li><a href="#" data-view="team">Team</a></li>
+        <li><a href="#" data-view="settings">Settings</a></li>
       </ul>
       <div class="sidebar-footer">
         <button id="export-csv-btn" class="btn btn-sm">Export CSV</button>
@@ -48,15 +50,10 @@
         </div>
         <div class="filters-bar">
           <input type="text" id="search-input" placeholder="Search deals..." class="input">
-          <select id="filter-stage" class="input">
-            <option value="">All Stages</option>
-          </select>
-          <select id="filter-sector" class="input">
-            <option value="">All Sectors</option>
-          </select>
-          <select id="filter-owner" class="input">
-            <option value="">All Owners</option>
-          </select>
+          <select id="filter-stage" class="input"><option value="">All Pipeline Stages</option></select>
+          <select id="filter-deal-stage" class="input"><option value="">All Deal Stages</option></select>
+          <select id="filter-sector" class="input"><option value="">All Sectors</option></select>
+          <select id="filter-owner" class="input"><option value="">All Owners</option></select>
         </div>
         <div id="deals-table-container"></div>
         <div id="deals-pagination" class="pagination"></div>
@@ -79,24 +76,19 @@
           </div>
           <div class="form-group">
             <label for="deal-sector">Sector</label>
-            <input type="text" id="deal-sector" class="input" placeholder="e.g. Fintech, SaaS, Healthcare">
+            <select id="deal-sector" class="input"><option value="">Select...</option></select>
           </div>
           <div class="form-group">
-            <label for="deal-stage">Stage</label>
-            <select id="deal-stage" class="input">
-              <option value="sourced">Sourced</option>
-              <option value="screening">Screening</option>
-              <option value="partner_meeting">Partner Meeting</option>
-              <option value="due_diligence">Due Diligence</option>
-              <option value="ic_vote">IC Vote</option>
-              <option value="term_sheet">Term Sheet</option>
-              <option value="closed">Closed</option>
-              <option value="passed">Passed</option>
-            </select>
+            <label for="deal-stage">Pipeline Stage</label>
+            <select id="deal-stage" class="input"></select>
+          </div>
+          <div class="form-group">
+            <label for="deal-deal-stage">Deal Stage</label>
+            <select id="deal-deal-stage" class="input"><option value="">Select...</option></select>
           </div>
           <div class="form-group">
             <label for="deal-source">Source</label>
-            <input type="text" id="deal-source" class="input" placeholder="How did you find this deal?">
+            <select id="deal-source" class="input"><option value="">Select...</option></select>
           </div>
           <div class="form-group">
             <label for="deal-website">Website</label>
@@ -112,9 +104,7 @@
           </div>
           <div class="form-group">
             <label for="deal-owner">Owner</label>
-            <select id="deal-owner" class="input">
-              <option value="">Unassigned</option>
-            </select>
+            <select id="deal-owner" class="input"><option value="">Unassigned</option></select>
           </div>
           <div class="form-group">
             <label for="deal-tags">Tags (comma-separated)</label>
@@ -130,7 +120,7 @@
       <!-- Deal Detail View -->
       <div id="view-deal-detail" class="view">
         <div class="view-header">
-          <button class="btn btn-back" onclick="history.back(); showView('deals');">&larr; Back</button>
+          <button class="btn btn-back" onclick="showView('deals');">&larr; Back</button>
           <h2 id="detail-company-name"></h2>
           <div class="header-actions">
             <button id="edit-deal-btn" class="btn">Edit</button>
@@ -142,17 +132,19 @@
 
       <!-- Reports View -->
       <div id="view-reports" class="view">
-        <div class="view-header">
-          <h2>Reports & Analytics</h2>
-        </div>
+        <div class="view-header"><h2>Reports & Analytics</h2></div>
         <div id="reports-content" class="reports-grid"></div>
+      </div>
+
+      <!-- Email Integration View -->
+      <div id="view-email" class="view">
+        <div class="view-header"><h2>Email Integration</h2></div>
+        <div id="email-content"></div>
       </div>
 
       <!-- Team View -->
       <div id="view-team" class="view">
-        <div class="view-header">
-          <h2>Team Members</h2>
-        </div>
+        <div class="view-header"><h2>Team Members</h2></div>
         <form id="user-form" class="form-inline">
           <input type="text" id="user-name" class="input" placeholder="Name" required>
           <input type="email" id="user-email" class="input" placeholder="Email" required>
@@ -165,6 +157,13 @@
           <button type="submit" class="btn btn-primary">Add Member</button>
         </form>
         <div id="team-list"></div>
+      </div>
+
+      <!-- Settings View -->
+      <div id="view-settings" class="view">
+        <div class="view-header"><h2>Settings</h2></div>
+        <p class="text-muted mb-2">Configure the dropdown options for each deal field. Add, remove, or reorder items.</p>
+        <div id="settings-content"></div>
       </div>
     </main>
   </div>

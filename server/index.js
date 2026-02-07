@@ -26,6 +26,8 @@ async function start() {
   app.use('/api/users', require('./routes/users'));
   app.use('/api/pitch-decks', require('./routes/pitchdecks'));
   app.use('/api/export', require('./routes/export'));
+  app.use('/api/settings', require('./routes/settings'));
+  app.use('/api/email', require('./routes/email'));
 
   // Tags endpoint
   app.get('/api/tags', (req, res) => {

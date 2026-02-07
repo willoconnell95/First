@@ -4,11 +4,21 @@ const db = require('../db');
 
 const router = express.Router();
 
-const VALID_STAGES = ['sourced', 'screening', 'partner_meeting', 'due_diligence', 'ic_vote', 'term_sheet', 'closed', 'passed'];
+// Load valid options dynamically from settings
+function getValidOptions(field) {
+  return db.prepare('SELECT value FROM dropdown_options WHERE field = ? ORDER BY sort_order').all(field).map(r => r.value);
+}
+
+function validateField(field, value) {
+  if (!value) return true;
+  const options = getValidOptions(field);
+  if (options.length === 0) return true; // no options configured = allow anything
+  return options.includes(value);
+}
 
 // GET /api/deals - list deals with filtering, search, pagination
 router.get('/', (req, res) => {
-  const { stage, sector, owner_id, status, search, tag, sort_by, sort_dir, page, per_page } = req.query;
+  const { stage, deal_stage, sector, owner_id, status, search, tag, sort_by, sort_dir, page, per_page } = req.query;
 
   let where = ['1=1'];
   let params = {};
@@ -16,6 +26,10 @@ router.get('/', (req, res) => {
   if (stage) {
     where.push('d.stage = @stage');
     params.stage = stage;
+  }
+  if (deal_stage) {
+    where.push('d.deal_stage = @deal_stage');
+    params.deal_stage = deal_stage;
   }
   if (sector) {
     where.push('d.sector = @sector');
@@ -40,7 +54,7 @@ router.get('/', (req, res) => {
     params.tag = tag;
   }
 
-  const allowedSorts = ['company_name', 'created_at', 'updated_at', 'raise_amount', 'valuation', 'stage'];
+  const allowedSorts = ['company_name', 'created_at', 'updated_at', 'raise_amount', 'valuation', 'stage', 'deal_stage'];
   const orderCol = allowedSorts.includes(sort_by) ? sort_by : 'updated_at';
   const orderDir = sort_dir === 'asc' ? 'ASC' : 'DESC';
 
@@ -74,8 +88,9 @@ router.get('/', (req, res) => {
 
 // GET /api/deals/pipeline - deals grouped by stage
 router.get('/pipeline', (req, res) => {
+  const stages = getValidOptions('stage');
   const pipeline = {};
-  for (const stage of VALID_STAGES) {
+  for (const stage of stages) {
     pipeline[stage] = [];
   }
 
@@ -98,7 +113,7 @@ router.get('/pipeline', (req, res) => {
     }
   }
 
-  res.json({ pipeline, stages: VALID_STAGES });
+  res.json({ pipeline, stages });
 });
 
 // GET /api/deals/stats - summary statistics
@@ -109,6 +124,10 @@ router.get('/stats', (req, res) => {
 
   const bySector = db.prepare(`
     SELECT sector, COUNT(*) as count FROM deals WHERE status = 'active' AND sector IS NOT NULL GROUP BY sector ORDER BY count DESC
+  `).all();
+
+  const byDealStage = db.prepare(`
+    SELECT deal_stage, COUNT(*) as count FROM deals WHERE status = 'active' AND deal_stage IS NOT NULL GROUP BY deal_stage ORDER BY count DESC
   `).all();
 
   const totals = db.prepare(`
@@ -122,7 +141,7 @@ router.get('/stats', (req, res) => {
     FROM deals
   `).get();
 
-  res.json({ by_stage: byStage, by_sector: bySector, totals });
+  res.json({ by_stage: byStage, by_deal_stage: byDealStage, by_sector: bySector, totals });
 });
 
 // GET /api/deals/:id - single deal with all related data
@@ -152,22 +171,26 @@ router.get('/:id', (req, res) => {
 
 // POST /api/deals - create a deal
 router.post('/', (req, res) => {
-  const { company_name, one_liner, sector, stage, source, website, raise_amount, valuation, owner_id, tags } = req.body;
+  const { company_name, one_liner, sector, stage, deal_stage, source, website, raise_amount, valuation, owner_id, tags } = req.body;
 
   if (!company_name) return res.status(400).json({ error: 'company_name is required' });
-  if (stage && !VALID_STAGES.includes(stage)) {
-    return res.status(400).json({ error: `Invalid stage. Must be one of: ${VALID_STAGES.join(', ')}` });
+  if (!validateField('stage', stage)) {
+    return res.status(400).json({ error: `Invalid stage. Check Settings for valid options.` });
+  }
+  if (!validateField('deal_stage', deal_stage)) {
+    return res.status(400).json({ error: `Invalid deal_stage. Check Settings for valid options.` });
   }
 
   const id = uuidv4();
   const now = new Date().toISOString();
 
   db.prepare(`
-    INSERT INTO deals (id, company_name, one_liner, sector, stage, source, website, raise_amount, valuation, owner_id, created_at, updated_at)
-    VALUES (@id, @company_name, @one_liner, @sector, @stage, @source, @website, @raise_amount, @valuation, @owner_id, @now, @now)
+    INSERT INTO deals (id, company_name, one_liner, sector, stage, deal_stage, source, website, raise_amount, valuation, owner_id, created_at, updated_at)
+    VALUES (@id, @company_name, @one_liner, @sector, @stage, @deal_stage, @source, @website, @raise_amount, @valuation, @owner_id, @now, @now)
   `).run({
     id, company_name, one_liner: one_liner || null, sector: sector || null,
-    stage: stage || 'sourced', source: source || null, website: website || null,
+    stage: stage || 'sourced', deal_stage: deal_stage || null,
+    source: source || null, website: website || null,
     raise_amount: raise_amount || null, valuation: valuation || null,
     owner_id: owner_id || null, now
   });
@@ -192,16 +215,19 @@ router.put('/:id', (req, res) => {
   const existing = db.prepare('SELECT * FROM deals WHERE id = ?').get(req.params.id);
   if (!existing) return res.status(404).json({ error: 'Deal not found' });
 
-  const { company_name, one_liner, sector, stage, source, website, raise_amount, valuation, owner_id, status, tags } = req.body;
+  const { company_name, one_liner, sector, stage, deal_stage, source, website, raise_amount, valuation, owner_id, status, tags } = req.body;
 
-  if (stage && !VALID_STAGES.includes(stage)) {
-    return res.status(400).json({ error: `Invalid stage. Must be one of: ${VALID_STAGES.join(', ')}` });
+  if (!validateField('stage', stage)) {
+    return res.status(400).json({ error: `Invalid stage. Check Settings for valid options.` });
+  }
+  if (!validateField('deal_stage', deal_stage)) {
+    return res.status(400).json({ error: `Invalid deal_stage. Check Settings for valid options.` });
   }
 
   db.prepare(`
     UPDATE deals SET
       company_name = @company_name, one_liner = @one_liner, sector = @sector,
-      stage = @stage, source = @source, website = @website,
+      stage = @stage, deal_stage = @deal_stage, source = @source, website = @website,
       raise_amount = @raise_amount, valuation = @valuation,
       owner_id = @owner_id, status = @status, updated_at = @now
     WHERE id = @id
@@ -211,6 +237,7 @@ router.put('/:id', (req, res) => {
     one_liner: one_liner ?? existing.one_liner,
     sector: sector ?? existing.sector,
     stage: stage ?? existing.stage,
+    deal_stage: deal_stage ?? existing.deal_stage,
     source: source ?? existing.source,
     website: website ?? existing.website,
     raise_amount: raise_amount ?? existing.raise_amount,
@@ -239,8 +266,8 @@ router.put('/:id', (req, res) => {
 // PATCH /api/deals/:id/stage - move deal to a new stage
 router.patch('/:id/stage', (req, res) => {
   const { stage } = req.body;
-  if (!stage || !VALID_STAGES.includes(stage)) {
-    return res.status(400).json({ error: `Invalid stage. Must be one of: ${VALID_STAGES.join(', ')}` });
+  if (!stage || !validateField('stage', stage)) {
+    return res.status(400).json({ error: `Invalid stage. Check Settings for valid options.` });
   }
 
   const result = db.prepare('UPDATE deals SET stage = ?, updated_at = ? WHERE id = ?')

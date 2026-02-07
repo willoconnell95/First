@@ -27,7 +27,7 @@ router.get('/csv', (req, res) => {
   const tagStmt = db.prepare("SELECT GROUP_CONCAT(t.name, '; ') as names FROM deal_tags dt JOIN tags t ON dt.tag_id = t.id WHERE dt.deal_id = ?");
   const noteCountStmt = db.prepare('SELECT COUNT(*) as count FROM notes WHERE deal_id = ?');
 
-  const headers = ['Company', 'One-Liner', 'Sector', 'Stage', 'Source', 'Website', 'Raise Amount', 'Valuation', 'Owner', 'Founders', 'Tags', 'Notes Count', 'Status', 'Created', 'Updated'];
+  const headers = ['Company', 'One-Liner', 'Sector', 'Pipeline Stage', 'Deal Stage', 'Source', 'Website', 'Raise Amount', 'Valuation', 'Owner', 'Founders', 'Tags', 'Notes Count', 'Status', 'Created', 'Updated'];
 
   const escapeCSV = (val) => {
     if (val == null) return '';
@@ -44,7 +44,7 @@ router.get('/csv', (req, res) => {
     const noteCount = noteCountStmt.get(d.id);
 
     return [
-      d.company_name, d.one_liner, d.sector, d.stage, d.source, d.website,
+      d.company_name, d.one_liner, d.sector, d.stage, d.deal_stage, d.source, d.website,
       d.raise_amount, d.valuation, d.owner_name,
       founders?.names, tags?.names, noteCount.count,
       d.status, d.created_at, d.updated_at
@@ -94,6 +94,11 @@ router.get('/report', (req, res) => {
     FROM deals WHERE status = 'active' AND sector IS NOT NULL GROUP BY sector ORDER BY count DESC
   `).all();
 
+  const byDealStage = db.prepare(`
+    SELECT deal_stage, COUNT(*) as count, AVG(raise_amount) as avg_raise
+    FROM deals WHERE status = 'active' AND deal_stage IS NOT NULL GROUP BY deal_stage ORDER BY count DESC
+  `).all();
+
   const byOwner = db.prepare(`
     SELECT u.name, COUNT(*) as count
     FROM deals d JOIN users u ON d.owner_id = u.id
@@ -101,7 +106,7 @@ router.get('/report', (req, res) => {
   `).all();
 
   const recentDeals = db.prepare(`
-    SELECT company_name, stage, sector, created_at
+    SELECT company_name, stage, deal_stage, sector, created_at
     FROM deals WHERE status = 'active' ORDER BY created_at DESC LIMIT 10
   `).all();
 
@@ -118,6 +123,7 @@ router.get('/report', (req, res) => {
     generated_at: new Date().toISOString(),
     totals,
     by_stage: byStage,
+    by_deal_stage: byDealStage,
     by_sector: bySector,
     by_owner: byOwner,
     recent_deals: recentDeals

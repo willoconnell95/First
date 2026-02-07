@@ -6,6 +6,67 @@ async function seed() {
 
   console.log('Seeding database...');
 
+  // Default dropdown options
+  const defaultOptions = {
+    stage: [
+      { value: 'sourced', label: 'Sourced' },
+      { value: 'screening', label: 'Screening' },
+      { value: 'partner_meeting', label: 'Partner Meeting' },
+      { value: 'due_diligence', label: 'Due Diligence' },
+      { value: 'ic_vote', label: 'IC Vote' },
+      { value: 'term_sheet', label: 'Term Sheet' },
+      { value: 'closed', label: 'Closed' },
+      { value: 'passed', label: 'Passed' },
+    ],
+    deal_stage: [
+      { value: 'pre_seed', label: 'Pre-Seed' },
+      { value: 'seed', label: 'Seed' },
+      { value: 'series_a', label: 'Series A' },
+      { value: 'series_b', label: 'Series B' },
+      { value: 'series_c', label: 'Series C' },
+      { value: 'series_d', label: 'Series D+' },
+      { value: 'growth', label: 'Growth' },
+    ],
+    sector: [
+      { value: 'ai', label: 'AI / Machine Learning' },
+      { value: 'fintech', label: 'Fintech' },
+      { value: 'healthtech', label: 'Healthcare / Biotech' },
+      { value: 'saas', label: 'SaaS' },
+      { value: 'climate', label: 'Climate / Clean Energy' },
+      { value: 'enterprise', label: 'Enterprise Software' },
+      { value: 'consumer', label: 'Consumer' },
+      { value: 'marketplace', label: 'Marketplace' },
+      { value: 'dev_tools', label: 'Developer Tools' },
+      { value: 'logistics', label: 'Logistics / Supply Chain' },
+      { value: 'edtech', label: 'EdTech' },
+      { value: 'construction', label: 'Construction Tech' },
+    ],
+    source: [
+      { value: 'inbound', label: 'Cold Inbound' },
+      { value: 'referral', label: 'Referral' },
+      { value: 'conference', label: 'Conference / Event' },
+      { value: 'yc', label: 'YC Demo Day' },
+      { value: 'coinvest', label: 'Co-investor' },
+      { value: 'lp_referral', label: 'LP Referral' },
+      { value: 'founder_direct', label: 'Founder Direct' },
+      { value: 'online', label: 'Online / Article' },
+    ],
+    status: [
+      { value: 'active', label: 'Active' },
+      { value: 'archived', label: 'Archived' },
+    ],
+  };
+
+  const insertOption = db.prepare(
+    'INSERT OR IGNORE INTO dropdown_options (id, field, value, label, sort_order) VALUES (?, ?, ?, ?, ?)'
+  );
+  for (const [field, opts] of Object.entries(defaultOptions)) {
+    opts.forEach((o, i) => {
+      insertOption.run(uuidv4(), field, o.value, o.label, i);
+    });
+  }
+  console.log('Seeded dropdown options.');
+
   // Users
   const users = [
     { id: uuidv4(), name: 'Sarah Chen', email: 'sarah@vcfund.com', role: 'partner' },
@@ -38,9 +99,10 @@ async function seed() {
     {
       company_name: 'NeuralPath AI',
       one_liner: 'AI-powered drug discovery platform reducing time-to-market by 60%',
-      sector: 'Healthcare / AI',
+      sector: 'healthtech',
       stage: 'due_diligence',
-      source: 'YC Demo Day W24',
+      deal_stage: 'series_a',
+      source: 'yc',
       website: 'https://neuralpath.ai',
       raise_amount: 8000000,
       valuation: 32000000,
@@ -58,9 +120,10 @@ async function seed() {
     {
       company_name: 'FleetCharge',
       one_liner: 'EV fleet charging infrastructure for last-mile delivery companies',
-      sector: 'Climate / Logistics',
+      sector: 'climate',
       stage: 'partner_meeting',
-      source: 'Referral from LP',
+      deal_stage: 'series_a',
+      source: 'lp_referral',
       website: 'https://fleetcharge.io',
       raise_amount: 12000000,
       valuation: 48000000,
@@ -76,9 +139,10 @@ async function seed() {
     {
       company_name: 'PayStack Pro',
       one_liner: 'Embedded payroll and benefits for gig economy platforms',
-      sector: 'Fintech',
+      sector: 'fintech',
       stage: 'screening',
-      source: 'Cold inbound',
+      deal_stage: 'seed',
+      source: 'inbound',
       website: 'https://paystackpro.com',
       raise_amount: 5000000,
       valuation: 20000000,
@@ -95,9 +159,10 @@ async function seed() {
     {
       company_name: 'Canopy Analytics',
       one_liner: 'Real-time carbon accounting for supply chains using satellite + IoT data',
-      sector: 'Climate / SaaS',
+      sector: 'climate',
       stage: 'sourced',
-      source: 'TechCrunch article',
+      deal_stage: 'pre_seed',
+      source: 'online',
       raise_amount: 3000000,
       valuation: 12000000,
       owner_id: null,
@@ -110,9 +175,10 @@ async function seed() {
     {
       company_name: 'MediConnect',
       one_liner: 'Interoperability middleware connecting hospital EHR systems',
-      sector: 'Healthcare / SaaS',
+      sector: 'healthtech',
       stage: 'ic_vote',
-      source: 'Angel co-investor',
+      deal_stage: 'series_b',
+      source: 'coinvest',
       website: 'https://mediconnect.health',
       raise_amount: 15000000,
       valuation: 60000000,
@@ -130,9 +196,10 @@ async function seed() {
     {
       company_name: 'Orbiter',
       one_liner: 'No-code internal tools for operations teams',
-      sector: 'SaaS / Developer Tools',
+      sector: 'dev_tools',
       stage: 'term_sheet',
-      source: 'Sequoia co-invest',
+      deal_stage: 'series_a',
+      source: 'coinvest',
       website: 'https://orbiter.dev',
       raise_amount: 20000000,
       valuation: 80000000,
@@ -149,9 +216,10 @@ async function seed() {
     {
       company_name: 'FreshRoute',
       one_liner: 'AI-optimized cold chain logistics for grocery delivery',
-      sector: 'Logistics / AI',
+      sector: 'logistics',
       stage: 'closed',
-      source: 'Founder direct',
+      deal_stage: 'seed',
+      source: 'founder_direct',
       website: 'https://freshroute.com',
       raise_amount: 6000000,
       valuation: 24000000,
@@ -167,9 +235,10 @@ async function seed() {
     {
       company_name: 'TalkSpace B2B',
       one_liner: 'Enterprise mental health platform with AI matching',
-      sector: 'Healthcare / HR Tech',
+      sector: 'healthtech',
       stage: 'passed',
-      source: 'Inbound from founder',
+      deal_stage: 'series_a',
+      source: 'inbound',
       raise_amount: 10000000,
       valuation: 40000000,
       owner_id: users[2].id,
@@ -184,9 +253,10 @@ async function seed() {
     {
       company_name: 'DataForge',
       one_liner: 'Synthetic data generation for ML training pipelines',
-      sector: 'AI / Developer Tools',
+      sector: 'ai',
       stage: 'screening',
-      source: 'AI conference meetup',
+      deal_stage: 'seed',
+      source: 'conference',
       website: 'https://dataforge.dev',
       raise_amount: 4000000,
       valuation: 16000000,
@@ -203,9 +273,10 @@ async function seed() {
     {
       company_name: 'BuildRight',
       one_liner: 'Construction project management with real-time cost tracking',
-      sector: 'Construction Tech',
+      sector: 'construction',
       stage: 'sourced',
-      source: 'LP portfolio company referral',
+      deal_stage: 'series_a',
+      source: 'lp_referral',
       raise_amount: 7000000,
       valuation: 28000000,
       owner_id: null,
@@ -218,8 +289,8 @@ async function seed() {
   ];
 
   const insertDeal = db.prepare(`
-    INSERT INTO deals (id, company_name, one_liner, sector, stage, source, website, raise_amount, valuation, owner_id, created_at, updated_at)
-    VALUES (@id, @company_name, @one_liner, @sector, @stage, @source, @website, @raise_amount, @valuation, @owner_id, @created_at, @updated_at)
+    INSERT INTO deals (id, company_name, one_liner, sector, stage, deal_stage, source, website, raise_amount, valuation, owner_id, created_at, updated_at)
+    VALUES (@id, @company_name, @one_liner, @sector, @stage, @deal_stage, @source, @website, @raise_amount, @valuation, @owner_id, @created_at, @updated_at)
   `);
   const insertFounder = db.prepare('INSERT INTO founders (id, deal_id, name, email, phone, linkedin, title, bio) VALUES (?, ?, ?, ?, ?, ?, ?, ?)');
   const insertNote = db.prepare('INSERT INTO notes (id, deal_id, author_id, content) VALUES (?, ?, ?, ?)');
@@ -236,6 +307,7 @@ async function seed() {
         one_liner: deal.one_liner || null,
         sector: deal.sector || null,
         stage: deal.stage,
+        deal_stage: deal.deal_stage || null,
         source: deal.source || null,
         website: deal.website || null,
         raise_amount: deal.raise_amount || null,

@@ -139,6 +139,7 @@ async function init() {
       one_liner TEXT,
       sector TEXT,
       stage TEXT NOT NULL DEFAULT 'sourced',
+      deal_stage TEXT,
       source TEXT,
       website TEXT,
       raise_amount REAL,
@@ -149,6 +150,8 @@ async function init() {
       updated_at TEXT NOT NULL DEFAULT (datetime('now')),
       FOREIGN KEY (owner_id) REFERENCES users(id)
     );
+
+    CREATE INDEX IF NOT EXISTS idx_deals_deal_stage ON deals(deal_stage);
 
     CREATE TABLE IF NOT EXISTS founders (
       id TEXT PRIMARY KEY,
@@ -197,6 +200,40 @@ async function init() {
       FOREIGN KEY (tag_id) REFERENCES tags(id) ON DELETE CASCADE
     );
 
+    CREATE TABLE IF NOT EXISTS dropdown_options (
+      id TEXT PRIMARY KEY,
+      field TEXT NOT NULL,
+      value TEXT NOT NULL,
+      label TEXT NOT NULL,
+      sort_order INTEGER NOT NULL DEFAULT 0,
+      created_at TEXT NOT NULL DEFAULT (datetime('now')),
+      UNIQUE(field, value)
+    );
+
+    CREATE TABLE IF NOT EXISTS email_connections (
+      id TEXT PRIMARY KEY,
+      provider TEXT NOT NULL,
+      email_address TEXT NOT NULL,
+      status TEXT NOT NULL DEFAULT 'pending_approval',
+      approved_at TEXT,
+      created_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+
+    CREATE TABLE IF NOT EXISTS email_imports (
+      id TEXT PRIMARY KEY,
+      connection_id TEXT NOT NULL,
+      deal_id TEXT,
+      subject TEXT,
+      sender TEXT,
+      received_at TEXT,
+      summary TEXT,
+      status TEXT NOT NULL DEFAULT 'pending',
+      reviewed_at TEXT,
+      created_at TEXT NOT NULL DEFAULT (datetime('now')),
+      FOREIGN KEY (connection_id) REFERENCES email_connections(id),
+      FOREIGN KEY (deal_id) REFERENCES deals(id)
+    );
+
     CREATE INDEX IF NOT EXISTS idx_deals_stage ON deals(stage);
     CREATE INDEX IF NOT EXISTS idx_deals_sector ON deals(sector);
     CREATE INDEX IF NOT EXISTS idx_deals_owner ON deals(owner_id);
@@ -204,6 +241,8 @@ async function init() {
     CREATE INDEX IF NOT EXISTS idx_founders_deal ON founders(deal_id);
     CREATE INDEX IF NOT EXISTS idx_notes_deal ON notes(deal_id);
     CREATE INDEX IF NOT EXISTS idx_pitch_decks_deal ON pitch_decks(deal_id);
+    CREATE INDEX IF NOT EXISTS idx_dropdown_field ON dropdown_options(field);
+    CREATE INDEX IF NOT EXISTS idx_email_imports_status ON email_imports(status);
   `);
 
   save();
